@@ -1,6 +1,14 @@
 # random-cat-generator
 React application that generates random cat facts and photos. MEOW! 🐈
 
+## Screenshots
+
+Use the switch in the header to toggle between dark and light mode. Your choice is remembered; on a first visit the app follows your OS setting.
+
+| Dark mode (toggle on) | Light mode (toggle off) |
+|---|---|
+| ![Random Cat Generator in dark mode](docs/screenshot-dark.png) | ![Random Cat Generator in light mode](docs/screenshot-light.png) |
+
 ## Running locally
 
 There is no build step or dependency install. The app is a single `index.html` that loads React, Material UI and Babel from CDNs.
