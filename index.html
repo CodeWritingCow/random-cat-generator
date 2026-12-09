@@ -35,6 +35,8 @@
             Button,
             Paper,
             Grid,
+            AppBar,
+            Toolbar,
             SvgIcon,
             Link,
         } = MaterialUI;
@@ -63,8 +65,18 @@
 
             render() {
                 return(
+                    <React.Fragment>
+                    <AppBar position="fixed">
+                        <Toolbar>
+                            <Typography variant="h6" color="inherit">
+                            Random Cat Generator
+                            </Typography>
+                        </Toolbar>
+                    </AppBar>
+                    {/* Spacer so content isn't hidden under the fixed AppBar */}
+                    <Toolbar />
                     <Container>
-                    <div>
+                    <Box mt={3}>
                         <Grid container spacing={3}>
                             <Paper>
                                 <Grid item xs={12} sm={6}>
@@ -81,8 +93,9 @@
                                     <Button variant="contained" color="primary" onClick={this.handleClick}>MEOW!</Button>
                             </Grid>
                         </Grid>
-                    </div>
+                    </Box>
                     </Container>
+                    </React.Fragment>
                 )
             }
         }
