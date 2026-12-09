@@ -45,7 +45,7 @@
             constructor(props) {
                 super(props);
                 this.state = {
-                    imgSrc: `http://thecatapi.com/api/images/get${'?decache='}${Math.random()}`,
+                    imgSrc: '',
                     randomFact: `MEOW!`,
                     randomFacts: []
                 }
@@ -53,13 +53,22 @@
             }
 
             componentDidMount() {
+                this.fetchCatImage();
                 fetch('cat-facts.json').then((read) => read.json())
                 .then((data) => this.setState({randomFacts: data}))
                 .catch((err) => console.log(err));
             }
 
+            // The Cat API returns JSON like [{ "url": "https://cdn2.thecatapi.com/images/abc.jpg", ... }]
+            fetchCatImage() {
+                fetch('https://api.thecatapi.com/v1/images/search?mime_types=jpg,png,gif')
+                .then((res) => res.json())
+                .then((data) => this.setState({imgSrc: data[0].url}))
+                .catch((err) => console.log(err));
+            }
+
             handleClick() {
-                this.setState({imgSrc: `http://thecatapi.com/api/images/get${'?decache='}${Math.random()}`});
+                this.fetchCatImage();
                 this.setState({randomFact: `${this.state.randomFacts[Math.floor(Math.random() * this.state.randomFacts.length)]}`})
             }
 
@@ -78,11 +87,14 @@
                     <Container>
                     <Box mt={3}>
                         <Grid container spacing={3}>
-                            <Paper>
-                                <Grid item xs={12} sm={6}>
-                                    <img src={this.state.imgSrc} alt="" />
-                                </Grid>
-                            </Paper>
+                            <Grid item xs={12} sm={6}>
+                                <Paper>
+                                    {this.state.imgSrc && (
+                                        <img src={this.state.imgSrc} alt="A random cat"
+                                            style={{display: 'block', width: '100%', height: 'auto'}} />
+                                    )}
+                                </Paper>
+                            </Grid>
                             <Grid item xs={12} sm={6}>
                                     <Typography variant="h3" color="primary">
                                     Random Cat Fact
