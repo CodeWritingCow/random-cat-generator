@@ -26,7 +26,7 @@
         const {
             colors,
             CssBaseline,
-            ThemeProvider,
+            MuiThemeProvider: ThemeProvider, // the v4.4 UMD bundle exports ThemeProvider under this name
             Typography,
             Container,
             makeStyles,
@@ -39,17 +39,47 @@
             Toolbar,
             SvgIcon,
             Link,
+            Switch,
+            Icon,
+            Tooltip,
         } = MaterialUI;
-        
+
+        // Light theme = MUI defaults (indigo primary). Dark theme uses a lighter
+        // indigo (indigo[200], ~8:1 contrast on #121212) so the brand color stays readable.
+        const lightTheme = createMuiTheme({ palette: { type: 'light' } });
+        const darkTheme = createMuiTheme({
+            palette: {
+                type: 'dark',
+                primary: { main: colors.indigo[200] },
+                background: { default: '#121212', paper: '#1e1e1e' },
+            },
+        });
+
+        function getInitialDarkMode() {
+            try {
+                const saved = localStorage.getItem('darkMode');
+                if (saved !== null) return saved === 'true';
+            } catch (e) {}
+            return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        }
+
         class App extends React.Component {
             constructor(props) {
                 super(props);
                 this.state = {
                     imgSrc: '',
                     randomFact: `MEOW!`,
-                    randomFacts: []
+                    randomFacts: [],
+                    darkMode: getInitialDarkMode()
                 }
                 this.handleClick = this.handleClick.bind(this);
+                this.toggleDarkMode = this.toggleDarkMode.bind(this);
+            }
+
+            toggleDarkMode() {
+                const darkMode = !this.state.darkMode;
+                this.setState({darkMode});
+                try { localStorage.setItem('darkMode', String(darkMode)); } catch (e) {}
             }
 
             componentDidMount() {
@@ -73,13 +103,26 @@
             }
 
             render() {
+                const { darkMode } = this.state;
                 return(
-                    <React.Fragment>
-                    <AppBar position="fixed">
+                    <ThemeProvider theme={darkMode ? darkTheme : lightTheme}>
+                    <CssBaseline />
+                    <AppBar position="fixed" color={darkMode ? 'default' : 'primary'}>
                         <Toolbar>
                             <Typography variant="h6" color="inherit">
                             Random Cat Generator
                             </Typography>
+                            <div style={{flexGrow: 1}} />
+                            <Icon aria-hidden="true">brightness_7</Icon>
+                            <Tooltip title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+                                <Switch
+                                    checked={darkMode}
+                                    onChange={this.toggleDarkMode}
+                                    color="default"
+                                    inputProps={{'aria-label': 'Toggle dark mode'}}
+                                />
+                            </Tooltip>
+                            <Icon aria-hidden="true">brightness_4</Icon>
                         </Toolbar>
                     </AppBar>
                     {/* Spacer so content isn't hidden under the fixed AppBar */}
@@ -107,7 +150,7 @@
                         </Grid>
                     </Box>
                     </Container>
-                    </React.Fragment>
+                    </ThemeProvider>
                 )
             }
         }
