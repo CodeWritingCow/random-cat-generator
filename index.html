@@ -99,7 +99,11 @@
 
             handleClick() {
                 this.fetchCatImage();
-                this.setState({randomFact: `${this.state.randomFacts[Math.floor(Math.random() * this.state.randomFacts.length)]}`})
+                const { randomFacts } = this.state;
+                // Facts may still be loading or have failed to load; keep the current text
+                if (randomFacts.length > 0) {
+                    this.setState({randomFact: randomFacts[Math.floor(Math.random() * randomFacts.length)]});
+                }
             }
 
             render() {
