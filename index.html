@@ -63,6 +63,10 @@
             return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         }
 
+        function pickRandom(items) {
+            return items[Math.floor(Math.random() * items.length)];
+        }
+
         class App extends React.Component {
             constructor(props) {
                 super(props);
@@ -72,6 +76,8 @@
                     randomFacts: [],
                     darkMode: getInitialDarkMode()
                 }
+                this.loadingFacts = false; // a cat-facts.json request is in progress
+                this.factWanted = false; // MEOW! was clicked before any facts were available
                 this.handleClick = this.handleClick.bind(this);
                 this.toggleDarkMode = this.toggleDarkMode.bind(this);
             }
@@ -84,9 +90,7 @@
 
             componentDidMount() {
                 this.fetchCatImage();
-                fetch('cat-facts.json').then((read) => read.json())
-                .then((data) => this.setState({randomFacts: data}))
-                .catch((err) => console.log(err));
+                this.fetchCatFacts();
             }
 
             // The Cat API returns JSON like [{ "url": "https://cdn2.thecatapi.com/images/abc.jpg", ... }]
@@ -97,12 +101,34 @@
                 .catch((err) => console.log(err));
             }
 
+            fetchCatFacts() {
+                if (this.loadingFacts) return;
+                this.loadingFacts = true;
+                fetch('cat-facts.json')
+                .then((res) => res.json())
+                .then((data) => {
+                    this.loadingFacts = false;
+                    this.setState({randomFacts: data});
+                    if (this.factWanted) {
+                        this.factWanted = false;
+                        this.setState({randomFact: pickRandom(data)});
+                    }
+                })
+                .catch((err) => {
+                    this.loadingFacts = false; // let the next click try again
+                    console.log(err);
+                });
+            }
+
             handleClick() {
                 this.fetchCatImage();
                 const { randomFacts } = this.state;
-                // Facts may still be loading or have failed to load; keep the current text
                 if (randomFacts.length > 0) {
-                    this.setState({randomFact: randomFacts[Math.floor(Math.random() * randomFacts.length)]});
+                    this.setState({randomFact: pickRandom(randomFacts)});
+                } else {
+                    // Still loading, or failed to load: show a fact once they arrive
+                    this.factWanted = true;
+                    this.fetchCatFacts();
                 }
             }
 
