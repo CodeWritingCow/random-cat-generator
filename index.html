@@ -10,14 +10,14 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/16.8.6/umd/react.development.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/16.8.6/umd/react-dom.development.js"></script>
     <script src="https://unpkg.com/@material-ui/core@4.4.0/umd/material-ui.development.js" crossorigin="anonymous"></script>
-    
+
     <!-- Add JSX. -->
     <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
 
     <!-- Fonts to support Material Design -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" />
     <!-- Icons to support Material Design -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />    
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
 </head>
 <body>
     <div id="app"></div>
@@ -29,7 +29,6 @@
             MuiThemeProvider: ThemeProvider, // the v4.4 UMD bundle exports ThemeProvider under this name
             Typography,
             Container,
-            makeStyles,
             createMuiTheme,
             Box,
             Button,
@@ -37,8 +36,6 @@
             Grid,
             AppBar,
             Toolbar,
-            SvgIcon,
-            Link,
             Switch,
             Icon,
             Tooltip,
@@ -63,8 +60,18 @@
             return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
         }
 
-        function pickRandom(items) {
-            return items[Math.floor(Math.random() * items.length)];
+        // Picks a random item, avoiding `exclude` when there is anything else to pick.
+        function pickRandom(items, exclude) {
+            const others = items.filter((item) => item !== exclude);
+            const pool = others.length > 0 ? others : items;
+            return pool[Math.floor(Math.random() * pool.length)];
+        }
+
+        function fetchJson(url) {
+            return fetch(url).then((res) => {
+                if (!res.ok) throw new Error(url + ' responded ' + res.status);
+                return res.json();
+            });
         }
 
         class App extends React.Component {
@@ -72,20 +79,27 @@
                 super(props);
                 this.state = {
                     imgSrc: '',
-                    randomFact: `MEOW!`,
-                    randomFacts: [],
+                    imageStatus: 'loading', // 'loading' | 'ready' | 'error'
+                    fact: 'MEOW!',
+                    facts: [],
+                    factsError: false,
                     darkMode: getInitialDarkMode()
-                }
+                };
+                this.imageRequestId = 0; // only the latest image request may update the page
                 this.loadingFacts = false; // a cat-facts.json request is in progress
                 this.factWanted = false; // MEOW! was clicked before any facts were available
                 this.handleClick = this.handleClick.bind(this);
+                this.handleImageError = this.handleImageError.bind(this);
                 this.toggleDarkMode = this.toggleDarkMode.bind(this);
             }
 
             toggleDarkMode() {
-                const darkMode = !this.state.darkMode;
-                this.setState({darkMode});
-                try { localStorage.setItem('darkMode', String(darkMode)); } catch (e) {}
+                this.setState(
+                    (state) => ({darkMode: !state.darkMode}),
+                    () => {
+                        try { localStorage.setItem('darkMode', String(this.state.darkMode)); } catch (e) {}
+                    }
+                );
             }
 
             componentDidMount() {
@@ -95,36 +109,56 @@
 
             // The Cat API returns JSON like [{ "url": "https://cdn2.thecatapi.com/images/abc.jpg", ... }]
             fetchCatImage() {
-                fetch('https://api.thecatapi.com/v1/images/search?mime_types=jpg,png,gif')
-                .then((res) => res.json())
-                .then((data) => this.setState({imgSrc: data[0].url}))
-                .catch((err) => console.log(err));
+                const requestId = ++this.imageRequestId;
+                this.setState({imageStatus: 'loading'});
+                fetchJson('https://api.thecatapi.com/v1/images/search?mime_types=jpg,png,gif')
+                .then((data) => {
+                    if (requestId !== this.imageRequestId) return; // a newer click superseded this one
+                    if (!Array.isArray(data) || !data[0] || !data[0].url) {
+                        throw new Error('Unexpected response from The Cat API');
+                    }
+                    this.setState({imgSrc: data[0].url, imageStatus: 'ready'});
+                })
+                .catch((err) => {
+                    if (requestId !== this.imageRequestId) return;
+                    console.error(err);
+                    this.setState({imageStatus: 'error'});
+                });
+            }
+
+            handleImageError() {
+                // Drop the broken URL so the next click shows "Fetching a cat…", not a second failure
+                this.setState({imgSrc: '', imageStatus: 'error'});
             }
 
             fetchCatFacts() {
                 if (this.loadingFacts) return;
                 this.loadingFacts = true;
-                fetch('cat-facts.json')
-                .then((res) => res.json())
-                .then((data) => {
+                this.setState({factsError: false});
+                fetchJson('cat-facts.json')
+                .then((facts) => {
+                    if (!Array.isArray(facts) || facts.length === 0) {
+                        throw new Error('cat-facts.json should be a non-empty array');
+                    }
                     this.loadingFacts = false;
-                    this.setState({randomFacts: data});
+                    const update = {facts};
                     if (this.factWanted) {
                         this.factWanted = false;
-                        this.setState({randomFact: pickRandom(data)});
+                        update.fact = pickRandom(facts, this.state.fact);
                     }
+                    this.setState(update);
                 })
                 .catch((err) => {
                     this.loadingFacts = false; // let the next click try again
-                    console.log(err);
+                    console.error(err);
+                    this.setState({factsError: true});
                 });
             }
 
             handleClick() {
                 this.fetchCatImage();
-                const { randomFacts } = this.state;
-                if (randomFacts.length > 0) {
-                    this.setState({randomFact: pickRandom(randomFacts)});
+                if (this.state.facts.length > 0) {
+                    this.setState((state) => ({fact: pickRandom(state.facts, state.fact)}));
                 } else {
                     // Still loading, or failed to load: show a fact once they arrive
                     this.factWanted = true;
@@ -132,56 +166,80 @@
                 }
             }
 
+            renderImage() {
+                const { imgSrc, imageStatus } = this.state;
+                if (imageStatus === 'error') {
+                    return (
+                        <Box p={2}>
+                            <Typography color="error">Couldn't load a cat. Press MEOW! to try again.</Typography>
+                        </Box>
+                    );
+                }
+                if (!imgSrc) {
+                    return (
+                        <Box p={2}>
+                            <Typography color="textSecondary">Fetching a cat…</Typography>
+                        </Box>
+                    );
+                }
+                return (
+                    <img src={imgSrc} alt="A random cat" onError={this.handleImageError}
+                        style={{display: 'block', width: '100%', height: 'auto'}} />
+                );
+            }
+
             render() {
-                const { darkMode } = this.state;
-                return(
+                const { darkMode, fact, factsError } = this.state;
+                return (
                     <ThemeProvider theme={darkMode ? darkTheme : lightTheme}>
-                    <CssBaseline />
-                    <AppBar position="fixed" color={darkMode ? 'default' : 'primary'}>
-                        <Toolbar>
-                            <Typography variant="h6" color="inherit">
-                            Random Cat Generator
-                            </Typography>
-                            <div style={{flexGrow: 1}} />
-                            <Icon aria-hidden="true">brightness_7</Icon>
-                            <Tooltip title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
-                                <Switch
-                                    checked={darkMode}
-                                    onChange={this.toggleDarkMode}
-                                    color="default"
-                                    inputProps={{'aria-label': 'Toggle dark mode'}}
-                                />
-                            </Tooltip>
-                            <Icon aria-hidden="true">brightness_4</Icon>
-                        </Toolbar>
-                    </AppBar>
-                    {/* Spacer so content isn't hidden under the fixed AppBar */}
-                    <Toolbar />
-                    <Container>
-                    <Box mt={3}>
-                        <Grid container spacing={3}>
-                            <Grid item xs={12} sm={6}>
-                                <Paper>
-                                    {this.state.imgSrc && (
-                                        <img src={this.state.imgSrc} alt="A random cat"
-                                            style={{display: 'block', width: '100%', height: 'auto'}} />
-                                    )}
-                                </Paper>
-                            </Grid>
-                            <Grid item xs={12} sm={6}>
-                                    <Typography variant="h3" color="primary">
-                                    Random Cat Fact
-                                    </Typography>
-                                    <Typography variant="body1" color="textPrimary">
-                                    {this.state.randomFact}
-                                    </Typography>
-                                    <Button variant="contained" color="primary" onClick={this.handleClick}>MEOW!</Button>
-                            </Grid>
-                        </Grid>
-                    </Box>
-                    </Container>
+                        <CssBaseline />
+                        <AppBar position="fixed" color={darkMode ? 'default' : 'primary'}>
+                            <Toolbar>
+                                <Typography variant="h6" color="inherit">
+                                    Random Cat Generator
+                                </Typography>
+                                <div style={{flexGrow: 1}} />
+                                <Icon aria-hidden="true">brightness_7</Icon>
+                                <Tooltip title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+                                    <Switch
+                                        checked={darkMode}
+                                        onChange={this.toggleDarkMode}
+                                        color="default"
+                                        inputProps={{'aria-label': 'Toggle dark mode'}}
+                                    />
+                                </Tooltip>
+                                <Icon aria-hidden="true">brightness_4</Icon>
+                            </Toolbar>
+                        </AppBar>
+                        {/* Spacer so content isn't hidden under the fixed AppBar */}
+                        <Toolbar />
+                        <Container>
+                            <Box mt={3}>
+                                <Grid container spacing={3}>
+                                    <Grid item xs={12} sm={6}>
+                                        <Paper>
+                                            {this.renderImage()}
+                                        </Paper>
+                                    </Grid>
+                                    <Grid item xs={12} sm={6}>
+                                        <Typography variant="h3" color="primary">
+                                            Random Cat Fact
+                                        </Typography>
+                                        <Typography variant="body1" color="textPrimary">
+                                            {fact}
+                                        </Typography>
+                                        {factsError && (
+                                            <Typography variant="body2" color="error">
+                                                Couldn't load cat facts. Press MEOW! to try again.
+                                            </Typography>
+                                        )}
+                                        <Button variant="contained" color="primary" onClick={this.handleClick}>MEOW!</Button>
+                                    </Grid>
+                                </Grid>
+                            </Box>
+                        </Container>
                     </ThemeProvider>
-                )
+                );
             }
         }
 
